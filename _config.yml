@@ -1,0 +1,19 @@
+title: Muhammad Sohaim Muqtada
+description: Security Researcher — Post-Quantum Cryptography Engineering, Implementation Security, QKD & Network Security
+url: "https://muhammadsohaimmuqtada.github.io"
+baseurl: ""
+
+theme: minima
+
+header_pages:
+  - projects.md
+
+plugins:
+  - jekyll-feed
+  - jekyll-seo-tag
+
+github_username: muhammadsohaimmuqtada
+
+minima:
+  social_links:
+    - { platform: github, user_url: "https://github.com/muhammadsohaimmuqtada" }
