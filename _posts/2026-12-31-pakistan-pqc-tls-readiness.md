@@ -46,6 +46,40 @@ Two critical takeaways stand out:
 
 ---
 
+## Proving the "CDN Illusion" Without Bypassing Any WAF: Public `MX` (`STARTTLS`) Verification
+
+External HTTPS scans cannot see behind a CDN/WAF to an organization's origin server (and bypassing WAFs or hunting hidden origin IPs without authorization is unethical and out of scope). Instead, we used a standard internet-measurement technique: **probing the publicly advertised email (`MX`) servers of the exact same 117 domains** via a single passive SMTP `STARTTLS` handshake on port `25` (no emails sent).
+
+HTTP CDNs like Cloudflare cannot proxy SMTP — so public `MX` records reveal each organization's **real non-CDN TLS posture**:
+
+| Mail Infrastructure Class (Team Cymru ASN) | Reachable `MX` | Hybrid PQC (`X25519MLKEM768`) | PQC % | Legacy `TLSv1.2` |
+| :--- | :---: | :---: | :---: | :---: |
+| **Google Infrastructure** *(22 Google Workspace `AS15169` + 1 Mailgun on GCP `AS396982`)* | 23 | **23** | **100.0%** | 0 |
+| **Microsoft 365** *(Exchange Online)* | 28 | **0** | **0.0%** | 0 |
+| **Cloud Email Gateways** *(Proofpoint, Trend Micro, Barracuda, etc.)* | 8 | **0** | **0.0%** | 1 |
+| **Other / Foreign Mail Hosts** | 9 | **0** | **0.0%** | 5 |
+| **Self-Hosted PK ASN** *(Local Pakistani Mail Servers)* | **38** | **0** | **0.0%** | **6** |
+| **Total Reachable `MX`** | **106** | **23** | **21.7%** | **12** |
+
+### Same-Organization Proof: PQC at the CDN Edge vs. Classical on Local PK Infrastructure
+
+Across **all 38 self-hosted Pakistani mail servers (`0 / 38 = 0.0%` PQC)**, not a single one negotiated `X25519MLKEM768`. Even more strikingly, **8 major organizations** whose CDN-fronted websites appear "PQC-ready" run strictly classical TLS on their own locally hosted Pakistani mail servers:
+
+| Organization | Web Homepage (CDN Edge) | Self-Hosted Pakistani `MX` Server (ASN) | `MX` TLS Negotiated |
+| :--- | :--- | :--- | :--- |
+| **`meezanbank.com`** | `X25519MLKEM768` (Cloudflare) | `mail1.meezanbank.com` (`AS38193`, PK) | Classical `TLSv1.3` (`X25519`) |
+| **`nadra.gov.pk`** | `X25519MLKEM768` (Akamai) | `mail1.nadra.gov.pk` (`AS38264`, PK) | Classical `TLSv1.3` (`X25519`) |
+| **`secp.gov.pk`** | `X25519MLKEM768` (Cloudflare) | `mx1.secp.gov.pk` (`AS9260`, PK) | Classical `TLSv1.3` (no PQC) |
+| **`telenor.com.pk`** | `X25519MLKEM768` (Cloudflare) | `a0310peesa02.telenor.com.pk` (`AS24499`, PK) | **Legacy `TLSv1.2`** (`secp384r1`) |
+| **`cyber.net.pk`** | `X25519MLKEM768` (Cloudflare) | `mx-pm1.cyber.net.pk` (`AS9541`, PK) | Classical `TLSv1.3` (`X25519`) |
+| **`geo.tv`** | `X25519MLKEM768` (Cloudflare) | `mx1.geoit.tv` (`AS37973`, PK) | Classical `TLSv1.3` (`prime256v1`) |
+| **`thenews.com.pk`** | `X25519MLKEM768` (Cloudflare) | `mx2.janggroup.com.pk` (`AS37973`, PK) | Classical `TLSv1.3` (`prime256v1`) |
+| **`tribune.com.pk`** | `X25519MLKEM768` (Cloudflare) | `rcmail.rapidcompute.com` (`AS24440`, PK) | Classical `TLSv1.3` (`X25519`) |
+
+And even among the **45 Web-PQC domains** whose `MX` servers were reachable, only **13 / 45 (28.9%)** had PQC on email — and **100% of those 13** were inherited from Google infrastructure (`AS15169` / `AS396982`), not self-hosted in Pakistan.
+
+---
+
 ## Sector-by-Sector Breakdown
 
 | Sector | Reachable | PQC KEX (`X25519MLKEM768`) | PQC % | Legacy `TLSv1.2` | HRR Triggered |
@@ -108,8 +142,13 @@ Across Pakistan, **32 of 42 `Local PK ASN` domains (76.2%)** currently trigger H
 ## Reproducibility
 
 ```bash
+# Passive HTTPS handshake (with HRR message trace)
 openssl s_client -connect example.com:443 -servername example.com \
   -groups X25519MLKEM768:X25519:P-256:P-384 -msg < /dev/null
+
+# Passive public MX STARTTLS handshake (port 25, no email sent)
+openssl s_client -starttls smtp -connect mail.example.com:25 -servername mail.example.com \
+  -groups X25519MLKEM768:X25519:P-256:P-384 < /dev/null
 ```
 
 For bulk ASN classification, resolved IPv4 addresses were queried against Team Cymru's public bulk whois service (`whois.cymru.com:43`).
